@@ -6,7 +6,7 @@ name: Test Pull Requests
 on:
   # Triggers the workflow on push or pull request events but only for the master branch
   pull_request:
-    branches: [ master ]
+    branches: [master]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -21,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22.x, 24.x, 26.x]
+        # Restify 11 can't load on Node 23+ (no http_parser binding).
+        node-version: [18.x, 20.x, 22.x]
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
@@ -35,6 +36,7 @@ jobs:
       # Runs a single command using the runners shell
       - name: install
         run: npm i
+      - name: lint and format
+        run: npm run lint && npm run format:check
       - name: build
         run: npm run build && npm run test
-

@@ -15,7 +15,7 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/f672583cdb534cfd8eb16b71249ba35c)](https://app.codacy.com/gh/Skillnter/wthek-restify-middleware/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 ![npms.io (final)](https://img.shields.io/npms-io/maintenance-score/%40wthek%2Frestify-middleware?color=brightgreen)
 ![npm](https://img.shields.io/npm/dy/%40wthek%2Frestify-middleware)
-![npm bundle size (version)](https://img.shields.io/bundlephobia/minzip/%40wthek%2Frestify-middleware/1.2.0)
+[![Bundle Size](https://img.shields.io/bundlejs/size/%40wthek%2Frestify-middleware)](https://bundlejs.com/?q=%40wthek%2Frestify-middleware)
 [![Socket Badge](https://socket.dev/api/badge/npm/package/@wthek/restify-middleware/)](https://socket.dev/npm/package/@wthek/restify-middleware/overview/)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-121013?logo=github&logoColor=white)](https://skillnter.github.io/wthek-restify-middleware/)
 [![Github Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-30363D?&logo=GitHub-Sponsors&logoColor=EA4AAA)](https://github.com/sponsors/Skillnter)
@@ -26,119 +26,165 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 
 ## Features
 
--   **Official `http-error-kit` Extension** – The recommended middleware for Restify apps.
--   **Auto-sets HTTP status codes** – Ensures the response status matches the error type.
--   **Plug-and-Play Middleware** – Just attach it to `server.on('restifyError', ...)`!
--   **`headersSent` Protection** – Prevents `ERR_HTTP_HEADERS_SENT` crashes when headers have already been sent.
--   **Configurable Logging** – Easily enable console logging or pass a custom logger callback (Bunyan, Winston, Pino).
--   **`handleUnknownErrors` Option** – Optionally catch non-Kit errors and return a structured 500 response.
--   **Graceful Fallbacks** – Passes unformatted errors to the next handler by default.
+- **Official `http-error-kit` Extension** – The recommended error handler for Restify apps.
+- **Status, headers and body** – Sends the error's status code, its headers (`WWW-Authenticate`, `Allow`, `Retry-After`) and its body.
+- **Problem Details** – With `KitHttpErrorConfig.useProblemDetails()`, responses are RFC 9457 Problem Details sent as `application/problem+json`.
+- **Nothing leaks** – Unknown errors become a 500 with only the status phrase, with or without `handleUnknownErrors`. Restify's default would send the error's text.
+- **Restify's own errors** – Unknown route, method not allowed, invalid JSON and payload too large keep their status, also with `handleUnknownErrors`.
+- **Unknown routes** – `KitRestifyNotFoundHandler()` answers them with a 404 in the same format.
+- **`headersSent` Protection** – Does nothing once the response has been sent.
+- **Configurable Logging** – Console logging or a custom logger callback (Bunyan, Winston, Pino).
+- **Restify 8 to 11**, ES modules and CommonJS.
 
 ## Table of Content
 
--   [Installation](#installation)
--   [Usage](#usage)
--   [Options](#options)
--   [How It Works](#how-it-works)
--   [Why Use @wthek/restify-middleware?](#why-use-wthekrestify-middleware)
--   [AI Agent Integration](#ai-agent-integration)
--   [Explore More WTHek Extensions](#explore-more-wthek-extensions)
--   [People](#people)
--   [Donations](#donations)
--   [License](#license)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Options](#options)
+- [Responses](#responses)
+- [How It Works](#how-it-works)
+- [Why Use @wthek/restify-middleware?](#why-use-wthekrestify-middleware)
+- [Migrating from 1.x](#migrating-from-1x)
+- [AI Agent Integration](#ai-agent-integration)
+- [Explore More WTHek Extensions](#explore-more-wthek-extensions)
+- [People](#people)
+- [Donations](#donations)
+- [License](#license)
 
 ## Installation
 
 ```console
-npm install @wthek/restify-middleware
+npm install @wthek/restify-middleware http-error-kit
 ```
+
+> **Peer dependencies:** `restify` (8 to 11), and `http-error-kit` 2.x installed next to this package, as above. Your app and this package then share one copy of the kit, including its formatter configuration.
+
+> **Node.js:** Restify 11 runs on Node.js 22 or earlier: on Node.js 23 and later it fails to load (it needs the `http_parser` binding Node.js removed). This package itself has no such limit.
 
 ## Usage
 
-**Add Error Handler on `restifyError`**
-
-To catch all errors correctly, attach `KitRestifyMiddleware()` to the `restifyError` event on your Restify server.
+Attach `KitRestifyMiddleware()` to the `restifyError` event, and `KitRestifyNotFoundHandler()` to the `NotFound` event.
 
 ```javascript
-import restify from 'restify';
-import { KitHttpError } from "http-error-kit";
-import { KitRestifyMiddleware } from "@wthek/restify-middleware";
+import restify from "restify";
+import { BadRequestError } from "http-error-kit";
+import {
+  KitRestifyMiddleware,
+  KitRestifyNotFoundHandler,
+} from "@wthek/restify-middleware";
 
 const server = restify.createServer();
 
 server.use(restify.plugins.queryParser());
 server.use(restify.plugins.bodyParser());
 
-server.get('/test', (req, res, next) => {
-  return next(new KitHttpError(400, "Bad Request"));
+server.get("/test", async () => {
+  throw new BadRequestError("Invalid request");
 });
 
-// Centralized error handler
-server.on('restifyError', KitRestifyMiddleware());
+// Unknown routes, then every error
+server.on("NotFound", KitRestifyNotFoundHandler());
+server.on("restifyError", KitRestifyMiddleware({ handleUnknownErrors: true }));
 
 server.listen(3000, () => {
-  console.log('🚀 Server listening on http://localhost:3000');
+  console.log("Server listening on http://localhost:3000");
 });
 ```
+
+Errors reach the listener when a handler passes them to `next(err)`, or when an `async` handler throws.
+
+`KitRestifyNotFoundHandler()` is optional. Without it, unknown routes get Restify's `ResourceNotFound` body (in the kit's format with `handleUnknownErrors`, with Restify's message).
 
 **With Options**
 
 ```javascript
-import restify from 'restify';
-import { KitRestifyMiddleware } from "@wthek/restify-middleware";
-
-const server = restify.createServer();
-
 server.on(
-  'restifyError',
+  "restifyError",
   KitRestifyMiddleware({
-    log: true,                // Logs errors via console.error
-    handleUnknownErrors: true // Returns structured 500 for non-Kit errors
-  })
+    log: true, // Logs errors via console.error
+    handleUnknownErrors: true, // Answers every error in the kit's format
+  }),
 );
 ```
 
 **Custom Logger**
 
 ```javascript
-import restify from 'restify';
-import { KitRestifyMiddleware } from "@wthek/restify-middleware";
-
-const server = restify.createServer();
-
 server.on(
-  'restifyError',
+  "restifyError",
   KitRestifyMiddleware({
     log: (error, req) => {
       // Custom logger callback (e.g. Bunyan, Winston, Pino)
       req.log ? req.log.error(error) : console.error(error);
-    }
-  })
+    },
+  }),
 );
 ```
 
 ## Options
 
-| Option                | Type                                    | Default | Description                                                                                                                             |
-| --------------------- | --------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `log`                 | `boolean \| ((error, req) => void)`     | `false` | When `true`, logs via `console.error`. When a function, uses your custom callback.                                                      |
-| `handleUnknownErrors` | `boolean`                               | `false` | When `true`, returns a structured `{ statusCode: 500, message: "Internal Server Error" }` for non-Kit errors instead of forwarding raw errors. |
+| Option                | Type                                | Default | Description                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | ----------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log`                 | `boolean \| ((error, req) => void)` | `false` | When `true`, logs via `console.error`. When a function, uses your custom callback.                                                                                                                                                                                                                                                                |
+| `handleUnknownErrors` | `boolean`                           | `false` | When `true`, errors that aren't kit errors are answered in the kit's format: Restify's own 4xx errors keep their status and message, other errors become a 500 with only the status phrase. When `false`, Restify's own 4xx errors get Restify's default response, and anything else Restify's 500 body with the message "Internal Server Error". |
+
+## Responses
+
+Kit errors are sent as `serializeKitError()` from `http-error-kit` returns them:
+
+- **Status:** the error's status code.
+- **Headers:** headers set on the error with `setHeader()` or `setHeaders()`, such as `WWW-Authenticate`, `Allow` or `Retry-After`.
+- **Content type:** `application/problem+json` for Problem Details, otherwise `application/json`.
+- **Body:** the error's JSON body, sent with `res.sendRaw()`, past Restify's formatters.
+
+```javascript
+// Default
+throw new NotFoundError("User not found");
+// 404, application/json
+// { "statusCode": 404, "message": "User not found" }
+
+// With KitHttpErrorConfig.useProblemDetails()
+throw new NotFoundError("User not found", { userId: "42" });
+// 404, application/problem+json
+// { "type": "https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.5",
+//   "title": "Not Found", "status": 404, "detail": "User not found", "userId": "42" }
+```
+
+**Errors that aren't kit errors**
+
+| Error                                                                                  | `handleUnknownErrors: true`                                    | `handleUnknownErrors: false`                                      |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Restify's own 4xx (unknown route, method not allowed, invalid JSON, payload too large) | Kit format, status and message kept                            | Restify's default body, status and message kept                   |
+| Other `Error` with a 4xx `statusCode`                                                  | Kit format, status kept, message replaced by the status phrase | Restify's default body, status and message kept                   |
+| Anything else (`Error`, 5xx, strings, objects, `null`)                                 | Kit format, 500, "Internal Server Error"                       | 500, `{ "code": "Internal", "message": "Internal Server Error" }` |
+
+Headers Restify sets itself, such as `Allow` on a 405, are kept.
+
+Unknown routes get a `NotFoundError` with the request path (without the query string) as the Problem Details `instance`. Restify also fires the `NotFound` event for any error named `NotFoundError`, such as the kit's own: `KitRestifyNotFoundHandler()` leaves those to `KitRestifyMiddleware()`, so they keep their message.
 
 ## How It Works
 
--   Catches errors emitted or passed through Restify route handlers via `server.on('restifyError', ...)`.
--   Checks `res.headersSent` to prevent `ERR_HTTP_HEADERS_SENT` crashes.
--   Checks if the error is an instance of `KitHttpError` or `KitGeneralError`.
--   Formats the error response with `error.toJSON()` and sets the matching HTTP status code.
--   If `handleUnknownErrors` is enabled, formats unrecognized errors into structured 500 responses.
--   Delegates to `next()` to continue Restify's handler lifecycle.
+- Listens on `restifyError`, which Restify emits for every error passed to `next(err)` or thrown in an `async` handler.
+- Does nothing once the response has been sent.
+- Kit errors (from either the ES module or the CommonJS build of `http-error-kit`) are sent with their status, headers, content type and body.
+- Other errors are answered as in [Responses](#responses). After the listener, Restify sends its own response only for errors it left unanswered.
+- If logging fails, the request still gets a masked 500.
 
 ## Why Use `@wthek/restify-middleware`?
 
--   **No more manual error handling** – Status codes and payloads are automatically set.
--   **Consistent API responses** – Standardized JSON errors improve debugging and client-side handling.
--   **Works perfectly with `http-error-kit`** – Fully compatible with existing `http-error-kit` error structures.
--   **Production-safe** – Response guards prevent double-send crashes and structured fallbacks protect against leaking raw stack traces.
+- **No more manual error handling** – Status codes and headers come from the error class.
+- **Consistent API responses** – Every error, including unknown routes, has the same format.
+- **Nothing leaks** – Restify's default sends `"Error: <your message>"` for an unexpected error; this listener never does.
+- **Works with `http-error-kit` formatters** – Custom formatters and Problem Details via `KitHttpErrorConfig`.
+
+## Migrating from 1.x
+
+- **Content type:** Problem Details responses are sent as `application/problem+json` (1.x: `application/json`).
+- **Headers:** headers set on an error with `setHeader()` are now sent (1.x dropped them).
+- **Unknown errors without `handleUnknownErrors`:** an unexpected error is answered 500 with the message "Internal Server Error". In 1.x, Restify's default answered with the error's text (`"Error: <message>"`).
+- **Restify's own errors with `handleUnknownErrors`:** unknown routes (404), method not allowed (405), invalid JSON (400) and payload too large (413) keep their status and message. 1.x answered all of them with 500.
+- **New:** `KitRestifyNotFoundHandler()` for unknown routes.
+- **Dependencies:** `http-response-status-code` is no longer a dependency of this package. Requires `http-error-kit` 2.x.
 
 ## AI Agent Integration
 
@@ -146,8 +192,10 @@ When building with AI coding assistants (Claude Code, Cursor, GitHub Copilot, An
 
 ```markdown
 ### Restify Error Handling Rule
-- Always throw or forward semantic error classes from `http-error-kit` (e.g., `BadRequestError`, `NotFoundError`, `UnauthorizedError`) inside Restify route handlers via `return next(err)`.
-- In Restify server setup, attach `@wthek/restify-middleware`: `server.on("restifyError", KitRestifyMiddleware({ handleUnknownErrors: true }))`.
+
+- Always throw or forward semantic error classes from `http-error-kit` (e.g., `BadRequestError`, `NotFoundError`, `UnauthorizedError`) inside Restify route handlers: `throw` in `async` handlers, or `return next(err)`.
+- In Restify server setup, attach `@wthek/restify-middleware`: `server.on("NotFound", KitRestifyNotFoundHandler())` and `server.on("restifyError", KitRestifyMiddleware({ handleUnknownErrors: true }))`.
+- Restify 11 runs on Node.js 22 or earlier.
 - For validation errors, use companion transformers (e.g., `@wthek/zod-transformer`, `@wthek/valibot-transformer`).
 ```
 
@@ -165,11 +213,11 @@ The original author of the project is [Himanshu Bansal][skillnter]
 
 **This is all voluntary work**, so if you want to support my efforts you can
 
--   [Buy Me A Coffee](https://www.buymeacoffee.com/skillnter)
--   [Paypal](https://www.paypal.me/skillnte)
--   [GitHub Sponsor](https://github.com/sponsors/Skillnter)
--   [Patreon](https://www.patreon.com/skillnter)
--   [Open Collective](https://opencollective.com/skillnter)
+- [Buy Me A Coffee](https://www.buymeacoffee.com/skillnter)
+- [Paypal](https://www.paypal.me/skillnte)
+- [GitHub Sponsor](https://github.com/sponsors/Skillnter)
+- [Patreon](https://www.patreon.com/skillnter)
+- [Open Collective](https://opencollective.com/skillnter)
 
 You can also use the following:
 
