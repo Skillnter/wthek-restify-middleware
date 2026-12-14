@@ -34,7 +34,7 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 - **Unknown routes** – `KitRestifyNotFoundHandler()` answers them with a 404 in the same format.
 - **`headersSent` Protection** – Does nothing once the response has been sent.
 - **Configurable Logging** – Console logging or a custom logger callback (Bunyan, Winston, Pino).
-- **Restify 8 to 11**, ES modules and CommonJS.
+- **Restify 10 and 11**, ES modules and CommonJS.
 
 ## Table of Content
 
@@ -57,7 +57,7 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 npm install @wthek/restify-middleware http-error-kit
 ```
 
-> **Peer dependencies:** `restify` (8 to 11), and `http-error-kit` 2.x installed next to this package, as above. Your app and this package then share one copy of the kit, including its formatter configuration.
+> **Peer dependencies:** `restify` (10 or 11), and `http-error-kit` 2.x installed next to this package, as above. Your app and this package then share one copy of the kit, including its formatter configuration.
 
 > **Node.js:** Restify 11 runs on Node.js 22 or earlier: on Node.js 23 and later it fails to load (it needs the `http_parser` binding Node.js removed). This package itself has no such limit.
 
@@ -179,6 +179,7 @@ Unknown routes get a `NotFoundError` with the request path (without the query st
 
 ## Migrating from 1.x
 
+- **Restify 10 or later:** the peer range is now `^10.0.0 || ^11.0.0`. Restify 8 and 9 fail to load on Node.js 18 and later, which this package requires, so they never worked with it.
 - **Content type:** Problem Details responses are sent as `application/problem+json` (1.x: `application/json`).
 - **Headers:** headers set on an error with `setHeader()` are now sent (1.x dropped them).
 - **Unknown errors without `handleUnknownErrors`:** an unexpected error is answered 500 with the message "Internal Server Error". In 1.x, Restify's default answered with the error's text (`"Error: <message>"`).

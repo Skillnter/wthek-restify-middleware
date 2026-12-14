@@ -1,6 +1,6 @@
 # @wthek/restify-middleware
 
-> Restify error listener for `http-error-kit` 2.x. Restify 8 to 11; Restify 11 runs on Node.js 22 or earlier.
+> Restify error listener for `http-error-kit` 2.x. Restify 10 and 11; Restify 11 runs on Node.js 22 or earlier.
 
 ## Overview
 `@wthek/restify-middleware` answers `http-error-kit` errors (`KitHttpError`, `KitGeneralError`) passed to `next(err)` or thrown in `async` Restify handlers with the error's status code, headers and JSON body. Problem Details bodies are sent as `application/problem+json`. Unknown errors never leak their text: with `handleUnknownErrors` they are answered in the kit's format (Restify's own 4xx errors keep status and message, anything else is a 500); without it Restify's own 4xx errors get Restify's default response and anything else Restify's 500 body with "Internal Server Error". `KitRestifyNotFoundHandler()` answers unknown routes with a kit 404.
