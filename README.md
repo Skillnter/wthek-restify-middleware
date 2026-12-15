@@ -34,7 +34,7 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 - **Unknown routes** – `KitRestifyNotFoundHandler()` answers them with a 404 in the same format.
 - **`headersSent` Protection** – Does nothing once the response has been sent.
 - **Configurable Logging** – Console logging or a custom logger callback (Bunyan, Winston, Pino).
-- **Restify 10 and 11**, ES modules and CommonJS.
+- **Restify 10, 11 and 12**, ES modules and CommonJS.
 
 ## Table of Content
 
@@ -57,9 +57,9 @@ _Built for applications powered by [http-error-kit][http-error-kit], this middle
 npm install @wthek/restify-middleware http-error-kit
 ```
 
-> **Peer dependencies:** `restify` (10 or 11), and `http-error-kit` 2.x installed next to this package, as above. Your app and this package then share one copy of the kit, including its formatter configuration.
+> **Peer dependencies:** `restify` (10, 11 or 12), and `http-error-kit` 2.x installed next to this package, as above. Your app and this package then share one copy of the kit, including its formatter configuration.
 
-> **Node.js:** Restify 11 runs on Node.js 22 or earlier: on Node.js 23 and later it fails to load (it needs the `http_parser` binding Node.js removed). This package itself has no such limit.
+> **Node.js:** Restify 10 and 11 run on Node.js 22 or earlier: on Node.js 23 and later they fail to load (they need the `http_parser` binding Node.js removed). Restify 12 runs on Node.js 22 and later. This package itself has no such limit.
 
 ## Usage
 
@@ -179,7 +179,7 @@ Unknown routes get a `NotFoundError` with the request path (without the query st
 
 ## Migrating from 1.x
 
-- **Restify 10 or later:** the peer range is now `^10.0.0 || ^11.0.0`. Restify 8 and 9 fail to load on Node.js 18 and later, which this package requires, so they never worked with it.
+- **Restify 10 or later:** the peer range is now `^10.0.0 || ^11.0.0 || ^12.0.0`. Restify 8 and 9 fail to load on Node.js 18 and later, which this package requires, so they never worked with it.
 - **Content type:** Problem Details responses are sent as `application/problem+json` (1.x: `application/json`).
 - **Headers:** headers set on an error with `setHeader()` are now sent (1.x dropped them).
 - **Unknown errors without `handleUnknownErrors`:** an unexpected error is answered 500 with the message "Internal Server Error". In 1.x, Restify's default answered with the error's text (`"Error: <message>"`).
@@ -196,7 +196,7 @@ When building with AI coding assistants (Claude Code, Cursor, GitHub Copilot, An
 
 - Always throw or forward semantic error classes from `http-error-kit` (e.g., `BadRequestError`, `NotFoundError`, `UnauthorizedError`) inside Restify route handlers: `throw` in `async` handlers, or `return next(err)`.
 - In Restify server setup, attach `@wthek/restify-middleware`: `server.on("NotFound", KitRestifyNotFoundHandler())` and `server.on("restifyError", KitRestifyMiddleware({ handleUnknownErrors: true }))`.
-- Restify 11 runs on Node.js 22 or earlier.
+- On Node.js 23 or later, use Restify 12; Restify 10 and 11 run on Node.js 22 or earlier.
 - For validation errors, use companion transformers (e.g., `@wthek/zod-transformer`, `@wthek/valibot-transformer`).
 ```
 

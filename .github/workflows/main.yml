@@ -21,8 +21,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Restify 11 can't load on Node 23+ (no http_parser binding).
-        node-version: [18.x, 20.x, 22.x]
+        # Restify 10 and 11 can't load on Node 23+ (no http_parser
+        # binding); Restify 12 needs Node 22+.
+        include:
+          - { node-version: 18.x, restify: 11 }
+          - { node-version: 20.x, restify: 11 }
+          - { node-version: 22.x, restify: 11 }
+          - { node-version: 22.x, restify: 12 }
+          - { node-version: 24.x, restify: 12 }
+          - { node-version: 26.x, restify: 12 }
 
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
@@ -35,7 +42,7 @@ jobs:
 
       # Runs a single command using the runners shell
       - name: install
-        run: npm i
+        run: npm i && npm i --no-save restify@${{ matrix.restify }}
       - name: lint and format
         run: npm run lint && npm run format:check
       - name: build
