@@ -62,6 +62,9 @@ const postJson = (body: string) =>
 afterEach(async () => {
   KitHttpErrorConfig.resetFormatter();
   jest.restoreAllMocks();
+  // Node 19+ drops fetch's idle keep-alive socket on close; Node 18 waits
+  // for it to time out (about 4 s a test) unless it is closed here.
+  server?.server.closeIdleConnections();
   await new Promise<void>((resolve) => server?.close(() => resolve()));
 });
 
