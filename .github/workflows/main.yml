@@ -6,7 +6,7 @@ name: Test Pull Requests
 on:
   # Triggers the workflow on push or pull request events but only for the master branch
   pull_request:
-    branches: [ master ]
+    branches: [master]
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -18,17 +18,32 @@ jobs:
     # The type of runner that the job will run on
     runs-on: ubuntu-latest
 
+    strategy:
+      fail-fast: false
+      matrix:
+        # Restify 10 and 11 can't load on Node 23+ (no http_parser
+        # binding); Restify 12 needs Node 22+.
+        include:
+          - { node-version: 18.x, restify: 11 }
+          - { node-version: 20.x, restify: 11 }
+          - { node-version: 22.x, restify: 11 }
+          - { node-version: 22.x, restify: 12 }
+          - { node-version: 24.x, restify: 12 }
+          - { node-version: 26.x, restify: 12 }
+
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
       # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v2
-      - uses: actions/setup-node@v2
+      - uses: actions/checkout@v4
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: ${{ matrix.node-version }}
 
       # Runs a single command using the runners shell
       - name: install
-        run: npm i
+        run: npm i && npm i --no-save restify@${{ matrix.restify }}
+      - name: lint and format
+        run: npm run lint && npm run format:check
       - name: build
         run: npm run build && npm run test
-

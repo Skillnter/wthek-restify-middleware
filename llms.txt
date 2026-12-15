@@ -1,49 +1,53 @@
 # @wthek/restify-middleware
 
-> Production-safe Restify error-handling middleware for `http-error-kit`.
+> Restify error listener for `http-error-kit` 2.x. Restify 10, 11 and 12; Restify 10 and 11 run on Node.js 22 or earlier, Restify 12 on Node.js 22 and later.
 
 ## Overview
-`@wthek/restify-middleware` catches `KitHttpError` and `KitGeneralError` instances in Restify applications and automatically responds with the matching HTTP status code and structured JSON error payload. It protects against `ERR_HTTP_HEADERS_SENT` crashes via `res.headersSent` checks, supports custom logger functions, and provides optional fallback handling for unknown exceptions.
+`@wthek/restify-middleware` answers `http-error-kit` errors (`KitHttpError`, `KitGeneralError`) passed to `next(err)` or thrown in `async` Restify handlers with the error's status code, headers and JSON body. Problem Details bodies are sent as `application/problem+json`. Unknown errors never leak their text: with `handleUnknownErrors` they are answered in the kit's format (Restify's own 4xx errors keep status and message, anything else is a 500); without it Restify's own 4xx errors get Restify's default response and anything else Restify's 500 body with "Internal Server Error". `KitRestifyNotFoundHandler()` answers unknown routes with a kit 404.
 
 ## Installation
 ```bash
-npm install @wthek/restify-middleware http-error-kit http-response-status-code
+npm install @wthek/restify-middleware http-error-kit
 ```
 
 ## Quick Start
 ```typescript
 import restify from "restify";
-import { KitRestifyMiddleware } from "@wthek/restify-middleware";
+import {
+  KitRestifyMiddleware,
+  KitRestifyNotFoundHandler,
+} from "@wthek/restify-middleware";
 import { BadRequestError, NotFoundError } from "http-error-kit";
 
 const server = restify.createServer();
+server.use(restify.plugins.bodyParser());
 
-// Attach middleware to restifyError event
-server.on("restifyError", KitRestifyMiddleware({ log: true, handleUnknownErrors: true }));
-
-server.get("/api/users/:id", (req, res, next) => {
-  if (!req.params.id) {
-    return next(new BadRequestError("User ID is required"));
-  }
-  return next(new NotFoundError("User not found"));
+server.get("/api/users/:id", async (req) => {
+  if (!req.params.id) throw new BadRequestError("User ID is required");
+  throw new NotFoundError("User not found");
 });
 
-server.listen(8080);
+server.on("NotFound", KitRestifyNotFoundHandler());
+server.on("restifyError", KitRestifyMiddleware({ log: true, handleUnknownErrors: true }));
+
+server.listen(3000);
 ```
 
 ## API Reference
 
 ### `KitRestifyMiddleware(options?: IKitRestifyMiddlewareOptions)`
-Returns a Restify error handler: `(req: Request, res: Response, error: unknown, next: Next) => void`.
+Returns a listener for `server.on("restifyError", ...)`: `(req, res, error, callback) => void`. Sends the result of `serializeKitError()` with `res.sendRaw()`: status, headers (`WWW-Authenticate`, `Allow`, `Retry-After`, ...), content type (`application/json` or `application/problem+json`) and JSON body. Does nothing once headers are sent.
 
 #### Options (`IKitRestifyMiddlewareOptions`)
 - `log` (`boolean | ((error: unknown, req: Request) => void)`, default: `false`):
-  When `true`, logs via `console.error`. When a function is provided, calls custom logger callback.
+  When `true`, logs via `console.error`. When a function is provided, calls it with the error and the request.
 - `handleUnknownErrors` (`boolean`, default: `false`):
-  When `true`, catches non-Kit errors and returns a structured 500 JSON response instead of passing raw errors to the next handler.
+  When `true`, answers errors that aren't kit errors in the kit's format: Restify's own 4xx errors (unknown route, method not allowed, invalid JSON, payload too large) keep status and message, other 4xx errors keep their status with the status phrase as message, anything else is a 500 "Internal Server Error". When `false`: Restify's own 4xx errors get Restify's default response, anything else `500 { "code": "Internal", "message": "Internal Server Error" }`.
+
+### `KitRestifyNotFoundHandler()`
+Returns a listener for `server.on("NotFound", ...)` that sends `new NotFoundError(undefined, undefined, req.getPath())` in the kit's format for requests no route matched. Other errors named `NotFoundError` (such as the kit's own) are left to `KitRestifyMiddleware`.
 
 ## Safety Rules for AI Agents
-1. Attach `server.on("restifyError", KitRestifyMiddleware(...))` during Restify server setup.
-2. In route handlers, pass error instances to `next(err)`: `return next(new NotFoundError("Not found"))`.
-3. Throwing synchronously in Restify also triggers the `restifyError` event when wrapped by Restify's router.
-
+1. Register `server.on("NotFound", KitRestifyNotFoundHandler())` and `server.on("restifyError", KitRestifyMiddleware({ handleUnknownErrors: true }))`.
+2. Throw errors from `http-error-kit` in `async` handlers, or pass them to `next(err)` in callback handlers; set extra response headers with `.setHeader(name, value)`.
+3. On Node.js 23 or later, use Restify 12; Restify 10 and 11 run on Node.js 22 or earlier.
